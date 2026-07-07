@@ -1,7 +1,7 @@
 # Local AI Documentation Workflow with OpenCode — Setup Guide
 
 This guide covers the complete setup for an offline AI agent that can lint AsciiDoc files
-against your HPE Vale style rules and edit them in place. The stack is:
+against Vale style rules and edit them in place. It will also check you adoc files for correct Asciidoc syntax and convert docx files to adoc. The stack is the following:
 
 - **Ollama** (local LLM runtime, running in Docker Desktop)
 - **OpenCode** (AI coding agent, running in WSL)
