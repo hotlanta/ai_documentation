@@ -1,4 +1,4 @@
-# Local AI Documentation Workflow — Setup Guide
+# Local AI Documentation Workflow with OpenCode — Setup Guide
 
 This guide covers the complete setup for an offline AI agent that can lint AsciiDoc files
 against your HPE Vale style rules and edit them in place. The stack is:
@@ -33,7 +33,7 @@ Before you begin, install the following on Windows:
 Open PowerShell as Administrator and run:
 
 ```powershell
-wsl --install
+wsl --install -d Ubuntu
 ```
 
 Reboot when prompted. On next login, Ubuntu will finish installing and prompt
@@ -58,7 +58,7 @@ node --version   # should print v20.x.x or higher
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-source $HOME/.cargo/env   # or open a new terminal
+source $HOME/.local/bin/env
 uv --version
 ```
 
@@ -95,10 +95,10 @@ The alternatives and their trade-offs:
 
 One practical note: when OpenCode runs in WSL, your Windows paths become
 `/mnt/d/hotlanta_git/...` inside the Linux environment. The `opencode.json`
-config in this guide uses the Windows paths (`D:/hotlanta_git/...`) because
-OpenCode on WSL can resolve those through the WSL interop layer. If you find
-that a server fails to start, replace `D:/` with `/mnt/d/` in that server's
-`command` array in `opencode.json`.
+config in this guide uses WSL-style paths (`/mnt/d/...`) throughout, since
+Windows-style paths (`D:/...`) can cause MCP server launch failures when Node.js
+is spawned from a Linux process. Use `/mnt/d/` paths consistently in
+`opencode.json` to avoid this.
 
 ---
 
@@ -174,31 +174,55 @@ several gigabytes — it runs once and is cached for all future starts.
 
 Ollama defaults to a 4k context window even for models that support much more.
 Tool calls fail silently at 4k because the schema alone exceeds the budget.
-You must create a saved variant with a larger context:
+You must create a saved variant with a larger context using a Modelfile.
+
+A Modelfile is an Ollama concept — similar syntax to a Dockerfile but completely
+different. It is not a Docker image layer; it creates a new entry in `ollama list`.
+
+In PowerShell, navigate to your project directory and create the Modelfile:
 
 ```powershell
-docker exec -it ollama bash
-ollama run qwen2.5-coder:7b
+cd D:\hotlanta_git\ai_documentation
+New-Item Modelfile -ItemType File
+notepad Modelfile
 ```
 
-Inside the Ollama REPL:
+Add these two lines, then save and close Notepad:
 
 ```
->>> /set parameter num_ctx 32768
-Set parameter 'num_ctx' to '32768'
->>> /save qwen2.5-coder:7b-32k
-Created new model 'qwen2.5-coder:7b-32k'
->>> /bye
+FROM qwen2.5-coder:7b-instruct-q4_K_M
+PARAMETER num_ctx 16384
 ```
 
-Then exit the container shell:
+Copy the Modelfile into the Ollama container and build the variant:
 
-```
-exit
+```powershell
+docker cp Modelfile ollama:/tmp/Modelfile
+docker exec -it ollama ollama create qwen2.5-coder:7b-instruct-16k -f /tmp/Modelfile
 ```
 
-Use `qwen2.5-coder:7b-32k` (not the base name) everywhere in your OpenCode
-config from here on.
+Verify it appears in your model list:
+
+```powershell
+docker exec -it ollama ollama list
+```
+
+You should see `qwen2.5-coder:7b-instruct-16k` alongside the original.
+
+Use `qwen2.5-coder:7b-instruct-16k` (not the base name) everywhere in your
+OpenCode config from here on.
+
+**To delete a variant** (for example if you created one with the wrong context size):
+
+```powershell
+docker exec -it ollama ollama rm qwen2.5-coder:7b-instruct-16k
+```
+
+**Note on context size:** 16384 tokens uses roughly 1–1.5 GB of additional RAM
+on top of the model's base weight (~4.7 GB). This is comfortable on 16 GB RAM
+and sufficient for OpenCode's tool-call schema plus several pages of AsciiDoc
+content. If you later need more headroom, rebuild with `num_ctx 32768` — that
+uses 2–3 GB additional RAM.
 
 ### GPU acceleration (optional, NVIDIA only)
 
@@ -237,7 +261,7 @@ Docker starts.
 
 ## Step 2 — Install OpenCode in WSL
 
-Open a WSL terminal (search "Ubuntu" in Start, or run `wsl` from PowerShell).
+Open a WSL terminal (search "Ubuntu" in Start, or run `wsl -d Ubuntu` from PowerShell).
 
 ### Install OpenCode
 
@@ -284,14 +308,22 @@ sessions.
 
 ## Step 3 — Clone and build filesystem-mcp-server
 
-Open a WSL terminal. Clone the repo into your existing hotlanta_git directory:
+Clone into your WSL home directory — not the Windows drive. Cloning into
+`/mnt/d/` causes `chmod` failures and npm permission errors because NTFS does
+not support Linux file permissions.
 
 ```bash
-cd /mnt/d/hotlanta_git
+cd ~
 git clone https://github.com/cyanheads/filesystem-mcp-server.git
 cd filesystem-mcp-server
 npm install
-npm run build
+```
+
+Do not use `npm run build` — it picks up the Windows `tsc` binary via PATH
+leakage and fails. Build using the local TypeScript binary directly:
+
+```bash
+node node_modules/typescript/bin/tsc
 ```
 
 Verify the build output exists:
@@ -300,12 +332,14 @@ Verify the build output exists:
 ls dist/index.js
 ```
 
-You should see `dist/index.js`. That path goes into `opencode.json`.
+You should see `dist/index.js`. The full WSL path is
+`/home/YOUR_USERNAME/filesystem-mcp-server/dist/index.js` — use this in
+`opencode.json`, not a Windows-style path.
 
 The server confines all file access to the directory you set in
 `FS_BASE_DIRECTORY`. It will refuse reads and writes outside that path.
 For this workflow, `FS_BASE_DIRECTORY` is set to
-`D:/hotlanta_git/asciidoc-conversion/sources` — the agent can only touch
+`/mnt/d/hotlanta_git/asciidoc-conversion/sources` — the agent can only touch
 `.adoc` files under that folder.
 
 No further configuration is needed. The server starts on-demand when OpenCode
@@ -371,6 +405,14 @@ Vale binary, not a reimplementation of it.
 
 ```bash
 sudo snap install vale
+```
+
+After snap installs Vale, `/snap/bin` may not be on your PATH yet. Add it
+permanently:
+
+```bash
+echo 'export PATH="$PATH:/snap/bin"' >> ~/.bashrc
+source ~/.bashrc
 vale --version
 ```
 
@@ -406,8 +448,7 @@ mkdir -p ~/.config/opencode
 nano ~/.config/opencode/opencode.json
 ```
 
-Paste the following. Replace `qwen2.5-coder:7b-32k` with whichever model
-variant name you saved in Step 1:
+Paste the following (replace `YOUR_USERNAME` with your WSL username, e.g. `ericszegedi`):
 
 ```jsonc
 {
@@ -422,35 +463,37 @@ variant name you saved in Step 1:
         "baseURL": "http://localhost:11434/v1"
       },
       "models": {
-        "qwen2.5-coder:7b-32k": {
-          "name": "Qwen2.5 Coder 7B (32k)",
+        "qwen2.5-coder:7b-instruct-16k": {
+          "name": "Qwen2.5 Coder 7B 16k",
           "tools": true
         }
       }
     }
   },
-  "model": "ollama/qwen2.5-coder:7b-32k",
+  "model": "ollama/qwen2.5-coder:7b-instruct-16k",
 
   // --- MCP servers ---
+  // All paths use WSL-style /mnt/d/ — Windows-style D:/ paths cause
+  // MCP server launch failures when Node.js is spawned from WSL.
   "mcp": {
     "vale": {
       "type": "local",
       "command": [
         "node",
-        "D:/hotlanta_git/Vale-MCP/build/index.js"
+        "/mnt/d/hotlanta_git/Vale-MCP/build/index.js"
       ],
       "environment": {
-        "VALE_CONFIG_PATH": "D:/hotlanta_git/vale_linter/.vale.ini"
+        "VALE_CONFIG_PATH": "/mnt/d/hotlanta_git/vale_linter/.vale.ini"
       },
       "enabled": true
     },
     "git": {
       "type": "local",
       "command": [
-        "uvx",
+        "/home/YOUR_USERNAME/.local/bin/uvx",
         "mcp-server-git",
         "--repository",
-        "D:/hotlanta_git"
+        "/mnt/d/hotlanta_git"
       ],
       "enabled": true
     },
@@ -458,10 +501,10 @@ variant name you saved in Step 1:
       "type": "local",
       "command": [
         "node",
-        "D:/hotlanta_git/filesystem-mcp-server/dist/index.js"
+        "/home/YOUR_USERNAME/filesystem-mcp-server/dist/index.js"
       ],
       "environment": {
-        "FS_BASE_DIRECTORY": "D:/hotlanta_git/asciidoc-conversion/sources",
+        "FS_BASE_DIRECTORY": "/mnt/d/hotlanta_git/asciidoc-conversion/sources",
         "MCP_TRANSPORT_TYPE": "stdio",
         "MCP_LOG_LEVEL": "info"
       },
@@ -471,10 +514,7 @@ variant name you saved in Step 1:
 
   // --- Permissions ---
   "permission": {
-    "edit": "ask",
-    "skill": {
-      "*": "allow"
-    }
+    "edit": "ask"
   }
 }
 ```
@@ -511,12 +551,24 @@ For skills specific to one repo, use:
 
 ### Install the writing-style skill
 
-Unzip `writing-style.skill` (it is a standard zip file — rename to `.zip` if
-your tool requires it, or run `unzip` directly):
+First create the skills directory, then unzip the skill file into it:
 
 ```bash
+mkdir -p ~/.config/opencode/skills
 cd ~/.config/opencode/skills
-unzip /mnt/d/path/to/writing-style.skill
+unzip /mnt/c/Users/YOUR_USERNAME/Downloads/writing-style.skill
+```
+
+If the file is not in Downloads, locate it first:
+
+```bash
+ls /mnt/c/Users/YOUR_USERNAME/Downloads/
+```
+
+Verify the skill landed correctly:
+
+```bash
+ls ~/.config/opencode/skills/writing-style/
 ```
 
 This produces:
@@ -533,6 +585,17 @@ This produces:
 ```
 
 The skill is immediately discoverable — no restart needed between sessions.
+
+### Finding skill files in Windows File Explorer
+
+Paste this path directly into the File Explorer address bar and press Enter:
+
+```
+\\wsl.localhost\Ubuntu\home\YOUR_USERNAME\.config\opencode\skills\
+```
+
+You will see the `writing-style` folder and can browse or add skills directly
+from Windows without using the terminal.
 
 ### Verify skill discovery
 
@@ -658,10 +721,10 @@ config or skills.
 **filesystem-mcp-server:**
 
 ```bash
-cd /mnt/d/hotlanta_git/filesystem-mcp-server
+cd ~/filesystem-mcp-server
 git pull
 npm install
-npm run build
+node node_modules/typescript/bin/tsc
 ```
 
 **Vale-MCP:**
@@ -690,7 +753,7 @@ uv cache clean
 - Confirm `docker ps` shows the ollama container as `Up`.
 - Confirm `curl http://localhost:11434` returns `"Ollama is running"`.
 - Confirm `ollama list` (run via `docker exec -it ollama ollama list`) shows
-  your baked variant (`qwen2.5-coder:7b-32k`).
+  your baked variant (`qwen2.5-coder:7b-instruct-16k`).
 - The model name in `opencode.json` under `models` must match the saved name
   exactly, including the tag.
 
@@ -709,8 +772,8 @@ Vale-MCP environment:
 
 ```jsonc
 "environment": {
-  "VALE_CONFIG_PATH": "D:/hotlanta_git/vale_linter/.vale.ini",
-  "VALE_BINARY": "/usr/local/bin/vale"
+  "VALE_CONFIG_PATH": "/mnt/d/hotlanta_git/vale_linter/.vale.ini",
+  "VALE_BINARY": "/snap/bin/vale"
 }
 ```
 
@@ -729,10 +792,10 @@ pointing to that directory:
   "type": "local",
   "command": [
     "node",
-    "D:/hotlanta_git/filesystem-mcp-server/dist/index.js"
+    "/home/YOUR_USERNAME/filesystem-mcp-server/dist/index.js"
   ],
   "environment": {
-    "FS_BASE_DIRECTORY": "D:/hotlanta_git/vale_linter",
+    "FS_BASE_DIRECTORY": "/mnt/d/hotlanta_git/vale_linter",
     "MCP_TRANSPORT_TYPE": "stdio",
     "MCP_LOG_LEVEL": "info"
   },
@@ -759,29 +822,37 @@ process.
 ## Directory reference
 
 ```
-D:\hotlanta_git\
-├── Vale-MCP\                         # Vale linter MCP server (already cloned)
-│   └── build\index.js                # Built entry point
-├── vale_linter\                      # Vale config and style rules
-│   ├── .vale.ini                     # Main Vale config
-│   └── styles\                       # HPE, base, and other style packages
-├── filesystem-mcp-server\            # File read/write MCP server (clone in Step 3)
-│   └── dist\index.js                 # Built entry point
+D:\hotlanta_git\                          (Windows — /mnt/d/hotlanta_git/ in WSL)
+├── Vale-MCP\                             # Vale linter MCP server (already cloned)
+│   └── build\index.js                    # Built entry point
+├── vale_linter\                          # Vale config and style rules
+│   ├── .vale.ini                         # Main Vale config
+│   └── styles\                           # HPE, base, and other style packages
 ├── asciidoc-conversion\
 │   ├── .opencode\
-│   │   └── skills\                   # Project-scoped skills (optional)
-│   ├── AGENTS.md                     # Created by /init, commit to git
-│   └── sources\                      # ← filesystem-mcp sandbox root
-│       └── *.adoc                    # AsciiDoc files the agent can edit
+│   │   └── skills\                       # Project-scoped skills (optional)
+│   ├── AGENTS.md                         # Created by /init, commit to git
+│   └── sources\                          # ← filesystem-mcp sandbox root
+│       └── *.adoc                        # AsciiDoc files the agent can edit
+
+~ (WSL home — /home/YOUR_USERNAME/)
+├── filesystem-mcp-server\                # Cloned here to avoid NTFS permission issues
+│   └── dist\index.js                     # Built entry point
 
 ~/.config/opencode/
-├── opencode.json                     # Global config (provider, MCP, permissions)
+├── opencode.json                         # Global config (provider, MCP, permissions)
 └── skills\
-    └── writing-style\                # Global writing-style skill
+    └── writing-style\                    # Global writing-style skill
         ├── SKILL.md
         └── references\
             ├── hpe-rules.md
             ├── base-rules.md
             ├── additional-rules.md
             └── asciidoc-rules.md
+```
+
+To browse WSL files in Windows File Explorer, paste this in the address bar:
+
+```
+\\wsl.localhost\Ubuntu\home\YOUR_USERNAME\
 ```
