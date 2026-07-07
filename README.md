@@ -718,6 +718,16 @@ Stage and commit the changes to sources/my-topic.adoc with the message
 "docs: apply HPE style corrections".
 ```
 
+Convert Word file to asciidoc
+
+Triggers on requests to convert Word documents to AsciiDoc (for example, .docx → .adoc).
+Core Tool: Uses pandoc (pre-installed) for reliable conversion, with guidance on post-processing.
+Validated: Structure is correct and ready for use.
+
+```
+Upload a .docx file and ask to convert it to Asciidoc.
+```
+
 ### Updating models
 
 To pull a newer or different model without losing your saved variants:
@@ -930,6 +940,12 @@ D:\hotlanta_git\                          (Windows — /mnt/d/hotlanta_git/ in W
             ├── base-rules.md
             ├── additional-rules.md
             └── asciidoc-rules.md
+    └── docx-to-asciidoc\                    # Global .docx to adoc skill
+        ├── SKILL.md
+        └── references\
+            ├── pandoc-options.md
+        └── scripts\
+            ├── convert-docx-to-adoc.sh
 ```
 
 To browse WSL files in Windows File Explorer, paste this in the address bar:
