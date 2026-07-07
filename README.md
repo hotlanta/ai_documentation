@@ -648,14 +648,35 @@ description: One sentence that tells the agent when to use this skill (max 1024 
 If the frontmatter is missing or the `name` field does not match the folder
 name, OpenCode will silently skip the skill.
 
+### Editing an existing skill
+
+Two options depending on whether you prefer the terminal or File Explorer.
+
+* Option 1 — Edit directly in File Explorer (easiest):
+Paste this in the File Explorer address bar:
+
+```
+\\wsl.localhost\Ubuntu\home\ericszegedi\.config\opencode\skills\writing-style\references\
+```
+
+Open asciidoc-rules.md in any text editor (Notepad, VS Code, whatever you prefer), make your changes, and save. That's it — OpenCode picks up the change automatically on the next session, no restart needed.
+
+* Option 2 — Edit in WSL terminal
+
+```bash
+nano ~/.config/opencode/skills/writing-style/references/asciidoc-rules.md
+```
+
+Make your changes, then Ctrl+O, Enter, Ctrl+X to save.
+If you want to keep the .skill zip in sync (so you have a portable backup to share or reinstall from), re-zip it after editing:
+
 ---
 
 ## Day-to-day workflow
 
 ### Starting a session
 
-1. Open Docker Desktop and confirm the `ollama` container is running (green
-   dot in the Containers list).
+1. Open Docker Desktop and confirm the `ollama` container is running (green dot in the container's list).
 2. Open WSL (Ubuntu terminal).
 3. Navigate to your project:
 
@@ -743,6 +764,66 @@ npm run build
 ```bash
 uv cache clean
 ```
+
+### Updating the Agent
+
+Two things need to change: where you launch OpenCode from, and the FS_BASE_DIRECTORY in opencode.json.
+
+1 — **Launch OpenCode from the new folder**
+OpenCode uses the directory you start it from as the project root. Just cd there before running it:
+```bash
+bashcd /mnt/d/hotlanta_git/your-new-repo
+opencode
+```
+
+2 — **Update FS_BASE_DIRECTORY in opencode.json**
+The filesystem-mcp-server sandbox is locked to whatever path you set. Change it to match your new target:
+```bash
+nano ~/.config/opencode/opencode.json
+```
+
+Find this line and update the path:
+```jsonc
+"FS_BASE_DIRECTORY": "/mnt/d/hotlanta_git/your-new-repo/sources"
+```
+
+Save and exit. The change takes effect the next time you start OpenCode — the MCP servers relaunch fresh each session.
+
+If you switch between repos frequently, you can avoid editing opencode.json every time by using a project-scoped config instead. Create an opencode.json inside each repo:
+
+```
+D:\hotlanta_git\
+├── asciidoc-conversion\
+│   └── .opencode\
+│       └── opencode.json    ← overrides FS_BASE_DIRECTORY for this repo only
+├── your-other-repo\
+│   └── .opencode\
+│       └── opencode.json    ← different FS_BASE_DIRECTORY
+```
+
+Each project-scoped opencode.json only needs the keys it overrides — it merges with the global one, so you don't have to repeat the model or MCP server definitions:
+
+```jsonc
+{
+  "mcp": {
+    "filesystem": {
+      "type": "local",
+      "command": [
+        "node",
+        "/home/ericszegedi/filesystem-mcp-server/dist/index.js"
+      ],
+      "environment": {
+        "FS_BASE_DIRECTORY": "/mnt/d/hotlanta_git/your-other-repo",
+        "MCP_TRANSPORT_TYPE": "stdio",
+        "MCP_LOG_LEVEL": "info"
+      },
+      "enabled": true
+    }
+  }
+}
+```
+
+Afterwards, you just cd to the right repo and run opencode — it picks up the correct sandbox automatically.
 
 ---
 
