@@ -8,7 +8,7 @@ against Vale style rules and edit them in place. It will also check you adoc fil
 - **Vale-MCP** (linter MCP server, already cloned)
 - **filesystem-mcp-server** (file read/write MCP server, to be cloned)
 - **mcp-server-git** (git operations MCP server, to be cloned/installed)
-- **Writing-style + AsciiDoc skills** (loaded automatically by OpenCode)
+- **Writing-style + AsciiDoc skills + Asciidoc conversion skill** (loaded automatically by OpenCode)
 
 All repos live under `D:\hotlanta_git\`. All AsciiDoc source files live under
 `D:\hotlanta_git\asciidoc-conversion\sources\`. The Vale config and rules live at
@@ -720,9 +720,7 @@ Stage and commit the changes to sources/my-topic.adoc with the message
 
 Convert Word file to asciidoc
 
-Triggers on requests to convert Word documents to AsciiDoc (for example, .docx → .adoc).
-Core Tool: Uses pandoc (pre-installed) for reliable conversion, with guidance on post-processing.
-Validated: Structure is correct and ready for use.
+Use this skill whenever the user asks to convert, migrate, or transform a Word document to AsciiDoc, or says things like "convert this docx", "turn this Word file into adoc", "migrate this document to AsciiDoc", or "convert for our docs pipeline".
 
 ```
 Upload a .docx file and ask to convert it to Asciidoc.
@@ -944,8 +942,9 @@ D:\hotlanta_git\                          (Windows — /mnt/d/hotlanta_git/ in W
         ├── SKILL.md
         └── references\
             ├── pandoc-options.md
-        └── scripts\
-            ├── convert-docx-to-adoc.sh
+            ├── pandoc-cleanup.md
+            └── conversion-process.md
+
 ```
 
 To browse WSL files in Windows File Explorer, paste this in the address bar:
