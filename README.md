@@ -68,6 +68,20 @@ Download and install from [docker.com/products/docker-desktop](https://www.docke
 During setup, make sure **"Use WSL 2 based engine"** is selected in
 Settings → General. This lets Docker containers communicate naturally with WSL.
 
+#### Optimize Docker Desktop
+
+In Docker Desktop, go to Settings->Resources->WSL integration, click Enable integration with my default WSL distro and use slider to Enable integration with additional distros: Ubuntu
+
+Edit your C:Users/<username></username>/.wslconfig file based on your system. I used the following:
+
+```
+[wsl2]
+memory=12GB
+processors=12
+swap=4GB
+localhostForwarding=true
+```
+
 ---
 
 ## Should you use the WSL installation method?
@@ -115,7 +129,7 @@ on smaller models.
 
 ### Start the Ollama container
 
-Open PowerShell or Windows Terminal and run:
+If you don't already have an Ollama container, open PowerShell or Windows Terminal and run:
 
 ```powershell
 docker run -d `
@@ -466,11 +480,19 @@ Paste the following (replace `YOUR_USERNAME` with your WSL username, e.g. `erics
         "qwen2.5-coder:7b-instruct-16k": {
           "name": "Qwen2.5 Coder 7B 16k",
           "tools": true
+        },
+        "qwen3:4b-asciidoc-review": {
+          "name": "Qwen3 4B AsciiDoc Review",
+          "tools": true
+        },
+        "qwen2.5-coder:7b-asciidoc-review": {
+          "name": "Qwen2.5 Coder 7B AsciiDoc Review",
+          "tools": true
         }
       }
     }
   },
-  "model": "ollama/qwen2.5-coder:7b-instruct-16k",
+  "model": "ollama/qwen2.5-coder:7b-asciidoc-review",
 
   // --- MCP servers ---
   // All paths use WSL-style /mnt/d/ — Windows-style D:/ paths cause
@@ -677,7 +699,7 @@ If you want to keep the .skill zip in sync (so you have a portable backup to sha
 ### Starting a session
 
 1. Open Docker Desktop and confirm the `ollama` container is running (green dot in the container's list).
-2. Open WSL (Ubuntu terminal).
+2. Open WSL (Ubuntu terminal). (search "Ubuntu" in Start, or run `wsl -d Ubuntu` from PowerShell)
 3. Navigate to your project:
 
    ```bash
@@ -688,13 +710,103 @@ If you want to keep the .skill zip in sync (so you have a portable backup to sha
 4. OpenCode starts. The MCP servers (vale, git, filesystem) launch automatically
    as child processes — you do not need to start them manually.
 
+   pick your model
+
+   **Note**
+   OpenCode supports the -m option.
+
+    For example:
+    ```
+    opencode -m ollama/qwen3:4b-asciidoc-review
+    ```
+    or:
+
+    ```
+    opencode -m ollama/qwen2.5-coder:7b-instruct-16k
+    ```
+
 ### Typical prompts for this workflow
+
+To paste a prompt into the OpenCode window after using control-v, press Shift + Enter.
+
+#### docx-to-asciidoc skill
+
+```
+Use the docx-to-asciidoc skill to convert sources/install-guide.docx to AsciiDoc. Save the output to sources/install-guide.adoc and give me a conversion report.
+```
+
+```
+Use the docx-to-asciidoc skill to convert sources/release-notes.docx. The document has tracked changes already accepted and no text boxes. Save to sources/release-notes.adoc.
+```
+
+```
+Use the docx-to-asciidoc skill to convert sources/api-reference.docx. After converting, run a full AsciiDoc structural validation pass and apply HPE style corrections before saving.
+```
+
+#### writing-style skill — HPE prose rules
+
+```
+Use the writing-style skill to review sources/config-guide.adoc for HPE prose style issues only. List all errors and warnings — don't edit the file yet.
+```
+
+```
+Use the writing-style skill to fix all HPE style errors in sources/overview.adoc automatically. Flag warnings for my review and show me a before/after summary.
+```
+
+```
+Use the writing-style skill to check this paragraph for HPE style issues:
+
+"The administrator should ensure that all users will be able to utilize the new functionality prior to the end of the quarter."
+```
+
+#### writing-style skill — Microsoft, Google, proselint rules
+
+```
+Use the writing-style skill to check sources/quickstart.adoc for clichés, hedging language, and editorializing. List every instance with a suggested replacement.
+```
+
+```
+Use the writing-style skill to review sources/release-notes.adoc for Oxford comma issues, heading punctuation errors, and unnecessary adverbs. Fix them all and save the file.
+```
+
+```
+Use the writing-style skill to check sources/overview.adoc for gender-bias language including occupational terms. List every instance with a suggested neutral replacement.
+```
+
+#### writing-style skill — full combined pass
+
+```
+Use the writing-style skill to do a full review of sources/admin-guide.adoc — AsciiDoc structure, HPE prose style, and Microsoft/proselint rules. Apply all errors automatically, list warnings grouped by rule category, and save the corrected file.
+```
+
+```
+Use the writing-style skill to review and correct sources/troubleshooting.adoc. After fixing, run Vale to confirm no remaining style violations, then commit the changes with an appropriate message.
+```
+
+#### Vale linting
+
+```
+Use the Vale MCP tool to lint sources/install-guide.adoc and list all errors and warnings grouped by severity.
+```
+
+```
+Use the Vale MCP tool to lint every .adoc file under sources/ and give me a summary table: one row per file showing error count, warning count, and the top three rule violations.
+```
+
+```
+Use the Vale MCP tool to lint sources/config-guide.adoc. For each violation, show the line number, rule name, severity, and the exact text that triggered it.
+```
+
+```
+Use the Vale MCP tool to lint sources/release-notes.adoc. Then use the writing-style skill to fix every violation Vale found and lint again to confirm the file is clean.
+```
+
+#### More linting prompts
 
 Lint a file:
 
 ```
-Lint sources/my-topic.adoc using the vale MCP tool and list all errors and
-warnings, grouped by severity.
+Lint sources/my-topic.adoc with the Vale MCP tool. List all errors and warnings grouped by severity, showing line number and rule name for each.
 ```
 
 Lint and fix in one pass:
@@ -707,24 +819,51 @@ automatically using the writing-style skill. Show me what changed.
 Batch lint a folder:
 
 ```
-Lint every .adoc file under sources/ with Vale and give me a summary table
-of files vs error counts. Don't edit anything yet.
+Lint every .adoc file under sources/ with Vale and give me a summary table of filename, error count, and warning count. Sort by error count descending. Don't edit anything yet.
 ```
 
-Commit after editing:
+#### Check AsciiDoc syntax issues:
+
+* Lint only — see what's wrong:
+```
+Use the writing-style skill to check sources/my-topic.adoc against the AsciiDoc rules and list all issues found, grouped by severity.
+```
+
+* Lint and fix in one pass:
+```
+Use the writing-style skill to review and fix sources/my-topic.adoc for AsciiDoc structural issues. Apply all errors and warnings automatically, flag anything needing manual review, and show me a summary of changes.
+```
+
+* Lint everything in the folder:
+```
+Use the writing-style skill to check every .adoc file under sources/ for AsciiDoc issues. Give me a summary table showing each file and its error/warning count. Don't edit anything yet.
+```
+
+* Combined prose + structure check:
+```
+Use the writing-style skill to review sources/my-topic.adoc for both HPE prose style and AsciiDoc structural issues. Fix all errors, flag warnings for my review, and write the corrected file back.
+```
+
+* After a docx conversion:
+```
+I've just converted a Word file to sources/output.adoc using the docx-to-asciidoc skill. Now use the writing-style skill to run a full AsciiDoc structural validation pass on it and fix any issues found.
+```
+
+**Note:** The key phrase that reliably triggers the skill is "use the writing-style skill" — OpenCode will then load SKILL.md, see the instruction to additionally load asciidoc-rules.md for .adoc content, and pull in the right reference file. Without naming the skill explicitly, the agent might answer from general knowledge instead of your curated rule set.
+
+#### Git MCP server
 
 ```
-Stage and commit the changes to sources/my-topic.adoc with the message
-"docs: apply HPE style corrections".
+Use the Git MCP server to show me the current status of the asciidoc-conversion repo.
 ```
 
-Convert Word file to asciidoc
-
-Use this skill whenever the user asks to convert, migrate, or transform a Word document to AsciiDoc, or says things like "convert this docx", "turn this Word file into adoc", "migrate this document to AsciiDoc", or "convert for our docs pipeline".
-
 ```
-Upload a .docx file and ask to convert it to Asciidoc.
-```
+Use the Git MCP server to show me the diff for sources/install-guide.adoc before I commit.
+Use the Git MCP server to stage sources/install-guide.adoc and sources/config-guide.adoc, then commit with the message "docs: apply HPE style corrections".
+Use the Git MCP server to show me the last five commits on this repo.
+Use the Git MCP server to create a new branch called feature/style-cleanup and switch to it.
+Review and fix sources/admin-guide.adoc using the writing-style skill, confirm it's clean with Vale, then use the Git MCP server to stage and commit it with the message "docs: admin guide style pass".
+
 
 ### Updating models
 
