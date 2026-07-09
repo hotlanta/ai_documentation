@@ -1,7 +1,10 @@
 # Local AI Documentation Workflow with OpenCode — Setup Guide
 
-This guide covers the complete setup for an offline AI agent that can lint AsciiDoc files
-against Vale style rules and edit them in place. It will also check you adoc files for correct Asciidoc syntax and convert docx files to adoc. The stack is the following:
+![Local AI documentation workflow](images/local_ai_doc_workflow_architecture.svg)
+
+This guide covers the complete setup for an offline AI agent that can convert docx files to Asciidoc, check for correct Asciidoc syntax,lint AsciiDoc files against Vale style rules and edit them in place, and add manage the files in Git by adding a git commit with appropriate message. 
+
+The stack is the following:
 
 - **Ollama** (local LLM runtime, running in Docker Desktop)
 - **OpenCode** (AI coding agent, running in WSL)
@@ -162,11 +165,14 @@ curl http://localhost:11434
 # Expected output: "Ollama is running"
 ```
 
+**Note:** If you are having resource constraints and/or a non-NVIDIA GPU, it might be better to install and run Ollama natively and not use Docker Desktop.
+
 ### Pull a model
 
 OpenCode requires a model that supports **tool calling** and has a context
 window of at least 64k tokens. The default Ollama context of 4k will not work.
-Use one of these tested options:
+
+Example options:
 
 | Model | Size | Tool calling | Notes |
 |---|---|---|---|
@@ -467,6 +473,7 @@ Paste the following (replace `YOUR_USERNAME` with your WSL username, e.g. `erics
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
+   "instructions": "Only load skills and call MCP tools explicitly requested in the prompt. Do not proactively load reference files from a skill unless the task requires them. When linting, use the Vale MCP tool only. When editing files, use the filesystem tool only. Do not call the Git MCP tool unless the prompt explicitly asks for a commit or diff.",
 
   // --- Model ---
   "provider": {
@@ -727,7 +734,15 @@ If you want to keep the .skill zip in sync (so you have a portable backup to sha
 
 ### Typical prompts for this workflow
 
-To paste a prompt into the OpenCode window after using control-v, press Shift + Enter.
+Some tips to make the agent more efficient:
+
+* To paste a prompt into the OpenCode window after using control-v, press Shift + Enter.
+
+* When you name the tool explicitly, the agent skips the reasoning step of deciding which tool fits. Adding "don't use any other tools" or "only use the filesystem and Vale tools" at the end of a prompt is surprisingly effective at keeping the agent focused.
+* 
+* Multi-step prompts ("lint, fix, and commit") cause the agent to load more tools and more skill content. If token budget matters, split them.
+
+* If you only need asciidoc-rules.md when working in asciidoc-conversion and never elsewhere, move it to a project-scoped skill instead of the global one
 
 #### docx-to-asciidoc skill
 
